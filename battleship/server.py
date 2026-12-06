@@ -76,14 +76,14 @@ class Session(threading.Thread):
                     log.info("A player left; game ended")
                     return
                 try:
-                    self._handle(player, message)
+                    self._on_message(player, message)
                 except GameError as exc:
                     self._send(player, {"type": "error", "message": str(exc)})
             log.info("Game over")
         finally:
             self._close()
 
-    def _handle(self, player: int, message: dict) -> None:
+    def _on_message(self, player: int, message: dict) -> None:
         kind = message["type"]
         if kind == "place":
             self.match.place(player, message.get("ships"))
