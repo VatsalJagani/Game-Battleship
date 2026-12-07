@@ -1,4 +1,5 @@
 import socket
+import threading
 
 import pytest
 
@@ -42,6 +43,21 @@ def test_bad_messages_raise(payload):
 
 def test_oversized_message_raises():
     a, b = _pair()
-    a.sendall(b"x" * (protocol.MAX_LINE + 10))
+
+    # A socket pair's buffer can be smaller than MAX_LINE (8 KB on macOS), so
+    # write from a thread: a blocking sendall here would wait for a reader
+    # that only starts after it returns.
+    def send():
+        try:
+            a.sendall(b"x" * (protocol.MAX_LINE + 10))
+        except OSError:
+            pass  # the reader closed its end once the line was too long
+
+    writer = threading.Thread(target=send, daemon=True)
+    writer.start()
+    b.settimeout(10)
     with pytest.raises(protocol.ProtocolError, match="too long"):
         protocol.Reader(b).read()
+    b.close()
+    writer.join(timeout=10)
+    a.close()
